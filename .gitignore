@@ -20,3 +20,7 @@ venv/
 
 # OS
 .DS_Store
+# Pytest and web front end
+.pytest_cache/
+web/node_modules/
+web/dist/
