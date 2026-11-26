@@ -4,7 +4,7 @@ from app.nodes import extract_findings
 def test_extract_findings():
 
     state = {
-        "search_results": [
+        "pending_search_results": [
             {
                 "title": "AI Agents",
                 "url": "https://example.com/agents",
