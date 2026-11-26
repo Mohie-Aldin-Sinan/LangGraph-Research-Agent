@@ -1,50 +1,40 @@
+"""Command-line entry point: python main.py "your topic" [--name NAME]"""
+
+import argparse
 import os
+import sys
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
-if not os.getenv("TAVILY_API_KEY"):
-    raise RuntimeError(
-        "TAVILY_API_KEY is missing. "
-        "Add it to your .env file."
-    )
 
-if not os.getenv("GROQ_API_KEY"):
-    raise RuntimeError("GROQ_API_KEY is missing.")
-
-from app.graph import research_graph
+def require_keys() -> None:
+    missing = [key for key in ("TAVILY_API_KEY", "GROQ_API_KEY") if not os.getenv(key)]
+    if missing:
+        sys.exit(f"Missing environment variables: {', '.join(missing)}. Add them to your .env file.")
 
 
-def main():
-    initial_state = {
-    "name": "Mohie",
-    "greeting": "",
-    "topic": "AI Agents",
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run the research agent on a topic.")
+    parser.add_argument("topic", help="What to research, e.g. 'retrieval-augmented generation'")
+    parser.add_argument("--name", default="Researcher", help="Name used in the report greeting")
+    args = parser.parse_args()
 
-    "research_plan": [],
+    require_keys()
 
-    "search_results": [],
-    "findings": [],
-    "pending_search_results": [],
+    from app.graph import research_graph
+    from app.runner import InvalidRequest, make_initial_state
 
-    "research_sufficient": False,
-    "coverage_assessment": "",
-    "missing_aspects": [],
-    "follow_up_queries": [],
+    try:
+        state = make_initial_state(args.topic, args.name)
+    except InvalidRequest as error:
+        sys.exit(str(error))
 
-    "retry_count": 0,
-    "max_retries": 2,
-
-    "response": "",
-    "error": "",
-    }
-
-    result = research_graph.invoke(initial_state)
+    result = research_graph.invoke(state)
 
     if result["error"]:
-        print(f"Research failed: {result['error']}")
-        return
+        sys.exit(f"Research failed: {result['error']}")
 
     print(result["response"])
 
