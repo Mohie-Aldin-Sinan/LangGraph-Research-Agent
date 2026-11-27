@@ -68,11 +68,42 @@ function MarkdownLite({ source }: { source: string }) {
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 
+// Set at build time for static hosting (no API). The page then replays a
+// recorded server-sent-events file through the same reducer as a live run.
+const REPLAY_FILE = import.meta.env.VITE_REPLAY_FILE as string | undefined;
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function replayRecorded(
+  url: string,
+  onEvent: (event: RunEvent) => void,
+  isCancelled: () => boolean,
+): Promise<void> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Recorded run not found (${response.status})`);
+  const text = await response.text();
+  const events = text
+    .split("\n\n")
+    .map((block) => block.trim())
+    .filter((block) => block.startsWith("data: "))
+    .map((block) => JSON.parse(block.slice(6)) as RunEvent);
+
+  for (const event of events) {
+    if (isCancelled()) return;
+    await sleep(event.type === "node" ? 650 : 200);
+    if (isCancelled()) return;
+    onEvent(event);
+  }
+}
+
 export default function App() {
   const [topic, setTopic] = useState("retrieval-augmented generation");
   const [run, dispatch] = useReducer(reducer, initialRunState());
   const [started, setStarted] = useState(false);
   const source = useRef<EventSource | null>(null);
+  const replayId = useRef(0);
   const [theme, setTheme] = useState<Theme>(initialTheme);
 
   useEffect(() => {
@@ -90,6 +121,16 @@ export default function App() {
     source.current?.close();
     dispatch({ type: "reset" });
     setStarted(true);
+
+    if (REPLAY_FILE) {
+      const runId = ++replayId.current;
+      const isCancelled = () => runId !== replayId.current;
+      const fileUrl = `${import.meta.env.BASE_URL}${REPLAY_FILE}`;
+      replayRecorded(fileUrl, (event) => dispatch({ type: "event", event }), isCancelled).catch(() =>
+        dispatch({ type: "connection-lost" }),
+      );
+      return;
+    }
 
     const url = `${API_BASE}/api/research?topic=${encodeURIComponent(clean)}`;
     const stream = new EventSource(url);
@@ -129,12 +170,18 @@ export default function App() {
 
       <main>
         <section className="hero">
-          <p className="kicker">Live run</p>
+          <p className="kicker">{REPLAY_FILE ? "Recorded run" : "Live run"}</p>
           <h1>Watch the agent think.</h1>
           <p className="lede">
             Each step lights up as it finishes: plan, search, extract, judge coverage, and loop back for gaps
             before writing a report.
           </p>
+          {REPLAY_FILE && (
+            <p className="lede">
+              This hosted copy replays one run I recorded locally, so it works without a server or API keys. Run
+              the Python server to research any topic live.
+            </p>
+          )}
 
           <form className="ask" onSubmit={start}>
             <label className="sr-only" htmlFor="topic">
