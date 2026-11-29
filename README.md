@@ -2,6 +2,8 @@
 
 **An agent that researches a topic on the web, judges its own coverage, fills the gaps, and writes a cited report.**
 
+[Recorded run in the web view](https://mohie-aldin-sinan.github.io/LangGraph-Research-Agent/) · replays one real run, no keys or server needed
+
 Built with LangGraph. The agent runs a fixed plan, searches the web, extracts usable findings, and asks a language model whether the coverage is good enough. When it isn't, the agent searches again for the missing pieces, up to a fixed limit. A small web page draws the graph and lights up each step as it runs.
 
 ---
